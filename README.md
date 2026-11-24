@@ -1,58 +1,61 @@
-# Salesforce DX Project
+1. Project Overview
 
-Salesforce DX is a development approach that brings source-driven development, team collaboration, and continuous integration to the Salesforce Platform. Instead of working directly in an org through a web browser, you work with metadata as source files in a local DX project, track changes in version control, and deploy through automated processes.
+Apne words mein explain kar:
+- Application ka purpose.
+- Employees leave requests kaise submit karenge.
+- Manager approval ka role.
+- HR monthly accrual kaise manage karega.
 
-This project template gets you started with the tools and structure you need to build Salesforce applications using source control, scratch orgs, and the Salesforce CLI.
+2. Data Model
 
-## Prerequisites
+Currently created objects:
+Object	Purpose
+Employee__c	Employee details
+Leave_Type__c	Leave categories
+Leave_Balance__c	Employee leave balances
+Leave_Request__c	Leave applications
+Holiday__c	Public holidays
+Error_Log__c	Error tracking
 
-Before you start, make sure you have:
+Additional objects or fields should only be documented after verifying they actually exist.
 
-- **Salesforce CLI** - Download from [developer.salesforce.com/tools/salesforcecli](https://developer.salesforce.com/tools/salesforcecli). See [Install Salesforce CLI](https://developer.salesforce.com/docs/atlas.en-us.sfdx_setup.meta/sfdx_setup/sfdx_setup_install_cli.htm) for details.
-- **VS Code with Salesforce Extension Pack** - See [Installation Instructions](https://developer.salesforce.com/docs/platform/sfvscode-extensions/guide/install.html) for details. Includes the Agentforce Vibes extension.
-- **A development org** - Sign up for a free Developer Edition org [here](https://developer.salesforce.com/signup).
-- **Dev Hub enabled** (optional, required to create scratch orgs) - You can enable Dev Hub in your development org under Setup > Dev Hub.  See [Provide Developers Access to Salesforce DX Tools](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_setup_dx_tools.htm).
+3. Relationships
+- Employee and Leave Balance: Master-Detail.
+- Leave Type and Leave Balance: Master-Detail.
+- Leave Request relationships: verify actual configured lookups.
+- Confirm which parent is the primary master.
 
-## Project Structure
+4. Custom Metadata
 
-Your DX project follows this structure:
+Leave_Configuration__mdt
 
-- **`force-app/main/default/`** - Your metadata source files live in this default package directory. You can configure additional package directories in the `sfdx-project.json` file.
-- **`config/`** - Scratch org definitions and project settings
-- **`scripts/`** - Automation scripts for common tasks
-- **`sfdx-project.json`** - Project manifest that defines package directories, namespace, API version, and other project-level settings
+Fields created:
+- Monthly_Earned_Leave__c
+- Carry_Forward_Cap__c
+- Team_Availability_Threshold__c
+Explain why business configuration is stored separately from Apex logic.
 
-See [Salesforce DX Project Configuration](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_dev_ws_config.htm).
+5. Security
 
-## Get Started
+Reported as configured:
+- Leave Request OWD: Private.
+- Employee Permission Set.
+- HR Admin Permission Set.
+- HR Team Public Group.
+- HR Sharing Rule.
+- Permission Set assignments.
 
-Ready to start developing? The [Get Started with Salesforce DX](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_dev_get_started_dx.htm) guide walks you through your first project, from creating a scratch org to creating a simple Apex class or LWC to deploying your code to a sandbox.
+6. Reviewer Access
 
-## Common Salesforce CLI Commands
+Reviewer user created with System Administrator profile.
 
-Here are common CLI commands that you'll use the most:
+Record the actual username and verify activation before documenting completion.
 
-- `sf org login web`: Authorize an org
-- `sf org open`: Open your org in a browser
-- `sf org create scratch`: Create a scratch org
-- `sf project deploy start`: Deploy metadata to your org
-- `sf project retrieve start`: Retrieve metadata from your org
-- `sf template generate <artifact>`: Scaffold new components, such as Apex classes and triggers, LWC components, Lightning apps, and more
-- `sf apex <command>`: Run Apex tests, run anonymous Apex blocks, and view logs
-- `sf data <command>`: Work with test data
-- `sf alias <command>`: Manage org aliases
-- `sf config <command>`: Configure CLI settings
+7. Design Decisions
 
-## Use Agentforce Vibes to Build Lightning Apps
-
-Transform your ideas into custom Lightning apps that extend CRM workflows directly in Lightning Experience. Through natural conversations with Agentforce Vibes, implement custom objects and fields, complex business logic, and dynamic UI components. See [Build a Lightning App Using Agentforce Vibes](https://developer.salesforce.com/docs/platform/einstein-for-devs/guide/lexapp-overview.html).
-
-## Additional Resources
-
-- [Agentforce Vibes Developer Guide](https://developer.salesforce.com/docs/platform/einstein-for-devs/guide/einstein-overview.html)
-- [Salesforce CLI Installation Guide](https://developer.salesforce.com/docs/atlas.en-us.sfdx_setup.meta/sfdx_setup/sfdx_setup_intro.htm)
-- [Salesforce DX Developer Guide](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/)
-- [Salesforce CLI Command Reference](https://developer.salesforce.com/docs/atlas.en-us.sfdx_cli_reference.meta/sfdx_cli_reference/)
-- [Salesforce CLI Plugin Development Guide](https://developer.salesforce.com/docs/platform/salesforce-cli-plugin/guide/conceptual-overview.html)
-- [Salesforce VS Code Extensions Documentation](https://developer.salesforce.com/tools/vscode/)
-
+Decisions communicated by Naval Sir:
+- Manager relationship is your design choice; approval must route to User.
+- Standard Approval Process is required.
+- Batch Apex can use one or two classes.
+- 50% team availability is a stretch requirement.
+- Bulk testing requires 200+ Leave_Request__c records.

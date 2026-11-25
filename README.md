@@ -1,58 +1,126 @@
-# Salesforce DX Project
+# Leave Management System
 
-Salesforce DX is a development approach that brings source-driven development, team collaboration, and continuous integration to the Salesforce Platform. Instead of working directly in an org through a web browser, you work with metadata as source files in a local DX project, track changes in version control, and deploy through automated processes.
+## About the Project
 
-This project template gets you started with the tools and structure you need to build Salesforce applications using source control, scratch orgs, and the Salesforce CLI.
+This project is a Salesforce-based Leave Management System. The main purpose is to manage employee leave requests, leave balances and the approval process in one place.
 
-## Prerequisites
+I am building this project as part of my Salesforce assessment. It includes custom objects, Apex triggers, automation using Flow, approval processes and external API integration.
 
-Before you start, make sure you have:
+## Main Features
 
-- **Salesforce CLI** - Download from [developer.salesforce.com/tools/salesforcecli](https://developer.salesforce.com/tools/salesforcecli). See [Install Salesforce CLI](https://developer.salesforce.com/docs/atlas.en-us.sfdx_setup.meta/sfdx_setup/sfdx_setup_install_cli.htm) for details.
-- **VS Code with Salesforce Extension Pack** - See [Installation Instructions](https://developer.salesforce.com/docs/platform/sfvscode-extensions/guide/install.html) for details. Includes the Agentforce Vibes extension.
-- **A development org** - Sign up for a free Developer Edition org [here](https://developer.salesforce.com/signup).
-- **Dev Hub enabled** (optional, required to create scratch orgs) - You can enable Dev Hub in your development org under Setup > Dev Hub.  See [Provide Developers Access to Salesforce DX Tools](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_setup_dx_tools.htm).
+- Employees can have their own leave records and leave balances.
+- Leave requests are checked for valid dates and overlapping requests.
+- Working days are calculated by excluding weekends and holidays.
+- Leave balance is maintained when requests are submitted, approved or rejected.
+- Leave requests are sent to the employee's manager for approval.
+- Approved leave requests generate a Chatter notification and a calendar event.
+- Holiday information is planned to be imported through an external API.
 
-## Project Structure
+## Data Model
 
-Your DX project follows this structure:
+The project currently uses these custom objects:
 
-- **`force-app/main/default/`** - Your metadata source files live in this default package directory. You can configure additional package directories in the `sfdx-project.json` file.
-- **`config/`** - Scratch org definitions and project settings
-- **`scripts/`** - Automation scripts for common tasks
-- **`sfdx-project.json`** - Project manifest that defines package directories, namespace, API version, and other project-level settings
+| Object | Purpose |
+|---|---|
+| Employee__c | Stores employee details and manager information |
+| Leave_Type__c | Stores leave types such as Casual, Sick and Earned Leave |
+| Leave_Balance__c | Maintains employee leave balances for each leave type and year |
+| Leave_Request__c | Stores leave applications and their status |
+| Holiday__c | Stores holiday dates and related information |
+| Error_Log__c | Stores errors from integrations and other processes |
 
-See [Salesforce DX Project Configuration](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_dev_ws_config.htm).
+Leave Balance is connected to Employee and Leave Type using master-detail relationships.
 
-## Get Started
+## Automation and Approval
 
-Ready to start developing? The [Get Started with Salesforce DX](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/sfdx_dev_get_started_dx.htm) guide walks you through your first project, from creating a scratch org to creating a simple Apex class or LWC to deploying your code to a sandbox.
+A standard Salesforce Approval Process is used to send leave requests to the employee's manager.
 
-## Common Salesforce CLI Commands
+The approval process uses the manager information maintained in the employee record.
 
-Here are common CLI commands that you'll use the most:
+After approval:
+- A Chatter notification is posted.
+- A calendar event is created for the approved leave.
 
-- `sf org login web`: Authorize an org
-- `sf org open`: Open your org in a browser
-- `sf org create scratch`: Create a scratch org
-- `sf project deploy start`: Deploy metadata to your org
-- `sf project retrieve start`: Retrieve metadata from your org
-- `sf template generate <artifact>`: Scaffold new components, such as Apex classes and triggers, LWC components, Lightning apps, and more
-- `sf apex <command>`: Run Apex tests, run anonymous Apex blocks, and view logs
-- `sf data <command>`: Work with test data
-- `sf alias <command>`: Manage org aliases
-- `sf config <command>`: Configure CLI settings
+The rejection process is also configured and tested.
 
-## Use Agentforce Vibes to Build Lightning Apps
+## Apex Implementation
 
-Transform your ideas into custom Lightning apps that extend CRM workflows directly in Lightning Experience. Through natural conversations with Agentforce Vibes, implement custom objects and fields, complex business logic, and dynamic UI components. See [Build a Lightning App Using Agentforce Vibes](https://developer.salesforce.com/docs/platform/einstein-for-devs/guide/lexapp-overview.html).
+The following Apex classes have been created:
 
-## Additional Resources
+- **LeaveDaysCalculator** – Calculates working days by excluding weekends and holidays.
+- **LeaveRequestHandler** – Handles leave request trigger logic.
+- **LeaveOverlapValidator** – Checks for overlapping pending or approved leave requests.
+- **LeaveBalanceService** – Updates pending and used leave balances when request status changes.
+- **LeaveBalanceValidator** – Checks whether sufficient leave balance is available.
 
-- [Agentforce Vibes Developer Guide](https://developer.salesforce.com/docs/platform/einstein-for-devs/guide/einstein-overview.html)
-- [Salesforce CLI Installation Guide](https://developer.salesforce.com/docs/atlas.en-us.sfdx_setup.meta/sfdx_setup/sfdx_setup_intro.htm)
-- [Salesforce DX Developer Guide](https://developer.salesforce.com/docs/atlas.en-us.sfdx_dev.meta/sfdx_dev/)
-- [Salesforce CLI Command Reference](https://developer.salesforce.com/docs/atlas.en-us.sfdx_cli_reference.meta/sfdx_cli_reference/)
-- [Salesforce CLI Plugin Development Guide](https://developer.salesforce.com/docs/platform/salesforce-cli-plugin/guide/conceptual-overview.html)
-- [Salesforce VS Code Extensions Documentation](https://developer.salesforce.com/tools/vscode/)
+A trigger is used to call the handler logic for leave request records.
 
+## Security
+
+The project includes:
+- Private organization-wide default for Leave Request records.
+- Employee and HR Admin permission sets.
+- HR Team public group.
+- Sharing rule for HR access.
+
+The purpose is to keep employee leave information restricted while allowing HR users to access the required records.
+
+## Custom Metadata
+
+`Leave_Configuration__mdt` is used to store configurable business values instead of hardcoding them.
+
+The fields include:
+- Monthly Earned Leave
+- Carry Forward Cap
+- Team Availability Threshold
+
+## External API Integration
+
+The project includes a Named Credential-based approach for connecting to an external holiday API.
+
+The initial Nager.Date API was tested, but it returned empty responses for the India holiday endpoint. I am checking an alternative API before marking the holiday import as complete.
+
+Integration errors are intended to be stored in `Error_Log__c`.
+
+## Current Development Status
+
+**Completed so far:**
+- Custom objects and relationships
+- Validation rules
+- Permission sets and sharing configuration
+- Leave day calculation
+- Leave overlap validation
+- Leave balance update logic
+- Manager-based approval process
+- Chatter notification and calendar event automation
+
+**Still in progress:**
+- Finalizing the India holiday API integration
+- Batch Apex and scheduling
+- Leave Planner LWC and Lightning Message Service
+- Test classes and final code coverage verification
+- Final documentation and testing
+
+## Assumptions
+
+- Each employee is linked to a Salesforce User record.
+- The employee's manager is stored on the Employee record.
+- Saturday and Sunday are treated as non-working days.
+- Holiday records are used while calculating working days.
+- Leave balances are maintained separately for each employee, leave type and year.
+- Leave requests with Pending Approval or Approved status are considered when checking overlapping dates.
+- Monthly leave accrual and carry-forward values are intended to be configurable through Custom Metadata.
+
+## Development Environment
+
+- Salesforce Developer Edition
+- Visual Studio Code
+- Salesforce CLI
+- Apex
+- Lightning Web Components
+- Salesforce Flows and Approval Processes
+- Git and GitHub
+
+## Project Status
+
+This project is currently under development. I am implementing and testing each module before considering the assessment complete.

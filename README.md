@@ -2,125 +2,94 @@
 
 ## About the Project
 
-This project is a Salesforce-based Leave Management System. The main purpose is to manage employee leave requests, leave balances and the approval process in one place.
-
-I am building this project as part of my Salesforce assessment. It includes custom objects, Apex triggers, automation using Flow, approval processes and external API integration.
+This is a Salesforce-based Leave Management System developed as part of my Salesforce assessment. It manages employee leave requests, leave balances, approvals and leave accrual.
 
 ## Main Features
 
-- Employees can have their own leave records and leave balances.
-- Leave requests are checked for valid dates and overlapping requests.
-- Working days are calculated by excluding weekends and holidays.
-- Leave balance is maintained when requests are submitted, approved or rejected.
-- Leave requests are sent to the employee's manager for approval.
-- Approved leave requests generate a Chatter notification and a calendar event.
-- Holiday information is planned to be imported through an external API.
+- Employee and leave management.
+- Leave requests with date and overlap validation.
+- Working day calculation excluding weekends and holidays.
+- Manager-based leave approval using Salesforce Approval Process.
+- Automatic leave balance updates.
+- Chatter notifications and calendar events after approval.
+- Holiday import through an external API.
+- Monthly leave accrual and carry forward.
+- Batch Apex and scheduled automation.
 
 ## Data Model
 
-The project currently uses these custom objects:
-
 | Object | Purpose |
 |---|---|
-| Employee__c | Stores employee details and manager information |
-| Leave_Type__c | Stores leave types such as Casual, Sick and Earned Leave |
-| Leave_Balance__c | Maintains employee leave balances for each leave type and year |
-| Leave_Request__c | Stores leave applications and their status |
-| Holiday__c | Stores holiday dates and related information |
-| Error_Log__c | Stores errors from integrations and other processes |
-
-Leave Balance is connected to Employee and Leave Type using master-detail relationships.
-
-## Automation and Approval
-
-A standard Salesforce Approval Process is used to send leave requests to the employee's manager.
-
-The approval process uses the manager information maintained in the employee record.
-
-After approval:
-- A Chatter notification is posted.
-- A calendar event is created for the approved leave.
-
-The rejection process is also configured and tested.
+| Employee__c | Employee information |
+| Leave_Type__c | Leave categories |
+| Leave_Balance__c | Yearly leave balances |
+| Leave_Request__c | Employee leave applications |
+| Leave_Accrual_Log__c | Accrual history |
+| Holiday__c | Holiday records |
+| Error_Log__c | Integration and process errors |
 
 ## Apex Implementation
 
-The following Apex classes have been created:
+- **LeaveDaysCalculator** – Calculates working days excluding weekends and holidays.
+- **LeaveRequestHandler** – Handles leave request operations.
+- **LeaveOverlapValidator** – Prevents overlapping requests.
+- **LeaveBalanceValidator** – Checks available leave before submission.
+- **LeaveBalanceService** – Updates pending and used leave.
+- **LeaveAccrualBatch** – Processes monthly leave accrual in batches.
+- **LeaveAccrualScheduler** – Schedules automatic batch execution.
 
-- **LeaveDaysCalculator** – Calculates working days by excluding weekends and holidays.
-- **LeaveRequestHandler** – Handles leave request trigger logic.
-- **LeaveOverlapValidator** – Checks for overlapping pending or approved leave requests.
-- **LeaveBalanceService** – Updates pending and used leave balances when request status changes.
-- **LeaveBalanceValidator** – Checks whether sufficient leave balance is available.
+## API Integration
 
-A trigger is used to call the handler logic for leave request records.
+- Used Named Credentials for external API authentication and configuration.
+- Imported Indian national holidays into Salesforce.
+- Holiday records are used by the working day calculator.
+- Integration errors are handled through Error Log records.
 
-## Security
+## Leave Accrual and Carry Forward
 
-The project includes:
-- Private organization-wide default for Leave Request records.
+- Monthly Earned Leave is configurable through Custom Metadata.
+- A daily scheduled batch checks eligible employees.
+- Unique Accrual Keys prevent duplicate monthly credits.
+- Joining date-based accrual slabs:
+
+| Joining date | Monthly accrual |
+|---|---:|
+| 1–10 | 1.5 days |
+| 11–20 | 1 day |
+| 21–End | 0.5 day |
+
+- Previous year leave can be carried forward, subject to the annual cap of 15 days.
+
+## Security and Automation
+
+- Leave Request OWD is Private.
 - Employee and HR Admin permission sets.
-- HR Team public group.
-- Sharing rule for HR access.
+- HR Team public group and sharing rule.
+- Standard Approval Process for manager approvals.
+- Chatter notification and calendar event after approval.
 
-The purpose is to keep employee leave information restricted while allowing HR users to access the required records.
+## Assumptions and Decisions
 
-## Custom Metadata
-
-`Leave_Configuration__mdt` is used to store configurable business values instead of hardcoding them.
-
-The fields include:
-- Monthly Earned Leave
-- Carry Forward Cap
-- Team Availability Threshold
-
-## External API Integration
-
-The project includes a Named Credential-based approach for connecting to an external holiday API.
-
-The initial Nager.Date API was tested, but it returned empty responses for the India holiday endpoint. I am checking an alternative API before marking the holiday import as complete.
-
-Integration errors are intended to be stored in `Error_Log__c`.
-
-## Current Development Status
-
-**Completed so far:**
-- Custom objects and relationships
-- Validation rules
-- Permission sets and sharing configuration
-- Leave day calculation
-- Leave overlap validation
-- Leave balance update logic
-- Manager-based approval process
-- Chatter notification and calendar event automation
-
-**Still in progress:**
-- Finalizing the India holiday API integration
-- Batch Apex and scheduling
-- Leave Planner LWC and Lightning Message Service
-- Test classes and final code coverage verification
-- Final documentation and testing
-
-## Assumptions
-
-- Each employee is linked to a Salesforce User record.
-- The employee's manager is stored on the Employee record.
-- Saturday and Sunday are treated as non-working days.
-- Holiday records are used while calculating working days.
+- Each employee is linked to a Salesforce User.
+- Manager information is maintained on the Employee record.
+- Saturday and Sunday are non-working days.
+- Holidays are maintained in Salesforce using API integration.
 - Leave balances are maintained separately for each employee, leave type and year.
-- Leave requests with Pending Approval or Approved status are considered when checking overlapping dates.
-- Monthly leave accrual and carry-forward values are intended to be configurable through Custom Metadata.
+- Only Pending Approval and Approved requests are considered for overlap validation.
+- Leave accrual is controlled through Custom Metadata.
+- Daily batch execution is used with duplicate prevention through accrual keys.
+- Joining date slabs are used instead of prorated accrual.
 
 ## Development Environment
 
 - Salesforce Developer Edition
-- Visual Studio Code
-- Salesforce CLI
-- Apex
-- Lightning Web Components
+- VS Code and Salesforce CLI
+- Apex and Lightning Web Components
 - Salesforce Flows and Approval Processes
 - Git and GitHub
 
-## Project Status
+## Current Status
 
-This project is currently under development. I am implementing and testing each module before considering the assessment complete.
+Core data model, API integration, leave calculation, approval process, balance management and accrual automation have been implemented and tested.
+
+LWC Console, comprehensive test classes, final code coverage and documentation are remaining tasks.

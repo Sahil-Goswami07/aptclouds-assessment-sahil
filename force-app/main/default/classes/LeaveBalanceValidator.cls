@@ -5,42 +5,58 @@ public with sharing class LeaveBalanceValidator {
         List<Leave_Request__c> newRecords,
         Map<Id, Leave_Request__c> oldMap
     ) {
-        Map<Id, Decimal> additionalDays = new Map<Id, Decimal>();
+        Map<Id, Decimal> netAdditionalDays =
+            new Map<Id, Decimal>();
+
         Set<Id> balanceIds = new Set<Id>();
 
+        // Calculate net change in pending days per balance.
         for (Leave_Request__c request : newRecords) {
 
-            if (request.Leave_Balance__c == null ||
-                request.Working_Days__c == null) {
-                continue;
-            }
-
-            Decimal oldPendingDays = 0;
-
+            // Remove old pending reservation from its previous balance.
             if (oldMap != null && oldMap.containsKey(request.Id)) {
-                Leave_Request__c oldRequest = oldMap.get(request.Id);
+
+                Leave_Request__c oldRequest =
+                    oldMap.get(request.Id);
 
                 if (oldRequest.Status__c == 'Pending Approval' &&
-                    oldRequest.Leave_Balance__c == request.Leave_Balance__c) {
-                    oldPendingDays = oldRequest.Working_Days__c == null
+                    oldRequest.Leave_Balance__c != null) {
+
+                    Decimal oldDays = oldRequest.Working_Days__c == null
                         ? 0 : oldRequest.Working_Days__c;
+
+                    Id oldBalanceId = oldRequest.Leave_Balance__c;
+
+                    Decimal current = netAdditionalDays.containsKey(oldBalanceId)
+                        ? netAdditionalDays.get(oldBalanceId) : 0;
+
+                    netAdditionalDays.put(
+                        oldBalanceId,
+                        current - oldDays
+                    );
+
+                    balanceIds.add(oldBalanceId);
                 }
             }
 
-            Decimal newPendingDays =
-                request.Status__c == 'Pending Approval'
-                ? request.Working_Days__c : 0;
+            // Add new pending reservation to its selected balance.
+            if (request.Status__c == 'Pending Approval' &&
+                request.Leave_Balance__c != null) {
 
-            Decimal delta = newPendingDays - oldPendingDays;
+                Decimal newDays = request.Working_Days__c == null
+                    ? 0 : request.Working_Days__c;
 
-            if (delta > 0) {
-                Id balanceId = request.Leave_Balance__c;
+                Id newBalanceId = request.Leave_Balance__c;
 
-                Decimal current = additionalDays.containsKey(balanceId)
-                    ? additionalDays.get(balanceId) : 0;
+                Decimal current = netAdditionalDays.containsKey(newBalanceId)
+                    ? netAdditionalDays.get(newBalanceId) : 0;
 
-                additionalDays.put(balanceId, current + delta);
-                balanceIds.add(balanceId);
+                netAdditionalDays.put(
+                    newBalanceId,
+                    current + newDays
+                );
+
+                balanceIds.add(newBalanceId);
             }
         }
 
@@ -56,27 +72,42 @@ public with sharing class LeaveBalanceValidator {
                 FOR UPDATE
             ]);
 
-        for (Id balanceId : additionalDays.keySet()) {
+        for (Id balanceId : netAdditionalDays.keySet()) {
+
+            Decimal additionalDays =
+                netAdditionalDays.get(balanceId);
+
+            // Reductions in pending days do not need balance validation.
+            if (additionalDays <= 0) {
+                continue;
+            }
 
             Leave_Balance__c balance = balances.get(balanceId);
 
             if (balance == null) {
-                newRecords[0].addError(
-                    'The selected leave balance could not be found.'
-                );
-                return;
+                for (Leave_Request__c request : newRecords) {
+                    if (request.Leave_Balance__c == balanceId) {
+                        request.addError(
+                            'The selected leave balance could not be found.'
+                        );
+                    }
+                }
+                continue;
             }
 
             Decimal available = balance.Available_Days__c == null
                 ? 0 : balance.Available_Days__c;
 
-            if (additionalDays.get(balanceId) > available) {
+            if (additionalDays > available) {
                 for (Leave_Request__c request : newRecords) {
                     if (request.Leave_Balance__c == balanceId &&
                         request.Status__c == 'Pending Approval') {
+
                         request.addError(
                             'Insufficient leave balance. Available days: ' +
-                            available
+                            available +
+                            '. Additional pending days requested: ' +
+                            additionalDays
                         );
                     }
                 }

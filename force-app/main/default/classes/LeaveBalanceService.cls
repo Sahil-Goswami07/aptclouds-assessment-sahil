@@ -10,9 +10,14 @@ public with sharing class LeaveBalanceService {
 
         Set<Id> balanceIds = new Set<Id>();
 
-        // Remove the old contribution during updates
+        // Track which requests contributed to each balance
+        Map<Id, Set<Id>> requestsByBalance =
+            new Map<Id, Set<Id>>();
+
+        // Remove old contributions during updates
         if (oldMap != null) {
             for (Leave_Request__c oldRequest : oldMap.values()) {
+
                 addContribution(
                     oldRequest,
                     -1,
@@ -20,11 +25,17 @@ public with sharing class LeaveBalanceService {
                     usedDeltas,
                     balanceIds
                 );
+
+                trackRequest(
+                    oldRequest,
+                    requestsByBalance
+                );
             }
         }
 
-        // Add the new contribution
+        // Add new contributions
         for (Leave_Request__c newRequest : newRecords) {
+
             addContribution(
                 newRequest,
                 1,
@@ -32,19 +43,36 @@ public with sharing class LeaveBalanceService {
                 usedDeltas,
                 balanceIds
             );
+
+            trackRequest(
+                newRequest,
+                requestsByBalance
+            );
         }
 
         if (balanceIds.isEmpty()) {
             return;
         }
 
-        // Lock balances to reduce concurrent update conflicts
+        // Lock balances to prevent concurrent update conflicts
         List<Leave_Balance__c> balances = [
             SELECT Id, Pending_Days__c, Used_Days__c
             FROM Leave_Balance__c
             WHERE Id IN :balanceIds
             FOR UPDATE
         ];
+
+        Map<Id, Leave_Balance__c> balanceMap =
+            new Map<Id, Leave_Balance__c>(balances);
+
+        Set<Id> invalidBalanceIds = new Set<Id>();
+
+        // Detect missing balances
+        for (Id balanceId : balanceIds) {
+            if (!balanceMap.containsKey(balanceId)) {
+                invalidBalanceIds.add(balanceId);
+            }
+        }
 
         List<Leave_Balance__c> balancesToUpdate =
             new List<Leave_Balance__c>();
@@ -66,10 +94,8 @@ public with sharing class LeaveBalanceService {
                 ? usedDeltas.get(balance.Id) : 0;
 
             if (pending < 0 || used < 0) {
-                newRecords[0].addError(
-                    'Leave balance cannot become negative. Please verify the request status and balance.'
-                );
-                return;
+                invalidBalanceIds.add(balance.Id);
+                continue;
             }
 
             balance.Pending_Days__c = pending;
@@ -78,9 +104,63 @@ public with sharing class LeaveBalanceService {
             balancesToUpdate.add(balance);
         }
 
-        if (!balancesToUpdate.isEmpty()) {
-            update balancesToUpdate;
+        // Add errors to the affected requests
+        if (!invalidBalanceIds.isEmpty()) {
+
+            for (Leave_Request__c request : newRecords) {
+
+                Boolean affected = false;
+
+                for (Id balanceId : invalidBalanceIds) {
+
+                    if (requestsByBalance.containsKey(balanceId) &&
+                        requestsByBalance.get(balanceId).contains(request.Id)) {
+                        affected = true;
+                        break;
+                    }
+                }
+
+                if (affected) {
+                    request.addError(
+                        'Leave balance could not be updated because ' +
+                        'the resulting pending or used balance would be negative.'
+                    );
+                }
+            }
+
+            return;
         }
+
+        // Backend balance update in system mode
+        if (!balancesToUpdate.isEmpty()) {
+
+            Database.update(
+                balancesToUpdate,
+                true,
+                AccessLevel.SYSTEM_MODE
+            );
+        }
+    }
+
+    private static void trackRequest(
+        Leave_Request__c request,
+        Map<Id, Set<Id>> requestsByBalance
+    ) {
+        if (request.Leave_Balance__c == null ||
+            request.Id == null) {
+            return;
+        }
+
+        Id balanceId = request.Leave_Balance__c;
+
+        if (!requestsByBalance.containsKey(balanceId)) {
+            requestsByBalance.put(
+                balanceId,
+                new Set<Id>()
+            );
+        }
+
+        requestsByBalance.get(balanceId).add(request.Id);
     }
 
     private static void addContribution(
@@ -96,6 +176,7 @@ public with sharing class LeaveBalanceService {
         }
 
         Id balanceId = request.Leave_Balance__c;
+
         Decimal days = request.Working_Days__c * multiplier;
 
         balanceIds.add(balanceId);

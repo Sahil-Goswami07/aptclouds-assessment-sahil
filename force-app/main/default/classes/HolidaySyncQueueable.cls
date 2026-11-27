@@ -1,190 +1,154 @@
 
-public with sharing class HolidaySyncQueueable
+public class HolidaySyncQueueable
     implements Queueable, Database.AllowsCallouts {
 
-    private Integer yearToSync;
+    private Integer holidayYear;
 
-    // Constructor: receives the year to synchronize
-    public HolidaySyncQueueable(Integer yearToSync) {
-        this.yearToSync = yearToSync;
+    public HolidaySyncQueueable(Integer yearValue) {
+        holidayYear = yearValue;
     }
 
-    // Salesforce executes this method in the background
     public void execute(QueueableContext context) {
 
         try {
-
-            // 1. Configure HTTP request
             HttpRequest request = new HttpRequest();
 
-            request.setEndpoint(
-                'callout:Nager_Date_API/api/v3/PublicHolidays/' +
-                yearToSync + '/IN'
-            );
+            request.setEndpoint('callout:Calendarific_API');
 
             request.setMethod('GET');
-            request.setHeader('Accept', 'application/json');
             request.setTimeout(120000);
+            request.setHeader('Accept', 'application/json');
 
-            // 2. Send request
             Http http = new Http();
             HttpResponse response = http.send(request);
 
-            // 3. Check HTTP response
             if (response.getStatusCode() != 200) {
                 logError(
-                    'Callout',
-                    'Nager API returned HTTP ' +
-                    response.getStatusCode() + ': ' +
-                    response.getBody(),
-                    null
+                    'Calendarific returned HTTP ' +
+                    response.getStatusCode() +
+                    '. Response: ' + response.getBody(),
+                    'Callout'
                 );
                 return;
             }
 
-            // 4. Parse JSON response
-            List<Object> responseData =
-                (List<Object>) JSON.deserializeUntyped(
-                    response.getBody()
-                );
+            List<HolidayApiWrapper.HolidayItem> apiHolidays =
+                HolidayApiWrapper.parse(response.getBody());
 
-            List<HolidayApiWrapper> holidays =
-                new List<HolidayApiWrapper>();
-
-            for (Object item : responseData) {
-
-                Map<String, Object> holidayData =
-                    (Map<String, Object>) item;
-
-                HolidayApiWrapper holiday =
-                    new HolidayApiWrapper();
-
-                holiday.holidayDate =
-                    (String) holidayData.get('date');
-
-                holiday.name =
-                    (String) holidayData.get('name');
-
-                holiday.countryCode =
-                    (String) holidayData.get('countryCode');
-
-                holidays.add(holiday);
-            }
-
-            // 5. Convert wrapper objects into Salesforce records
-            List<Holiday__c> holidayRecords =
+            List<Holiday__c> holidaysToUpsert =
                 new List<Holiday__c>();
 
-            for (HolidayApiWrapper holiday : holidays) {
+            for (HolidayApiWrapper.HolidayItem item : apiHolidays) {
 
-                if (String.isBlank(holiday.holidayDate) ||
-                    String.isBlank(holiday.name) ||
-                    String.isBlank(holiday.countryCode)) {
-                    continue;
-                }
+                // API request already filters national holidays.
+                // This check adds another safeguard.
+                Boolean isNational = false;
 
-                Date holidayDate = Date.valueOf(
-                    holiday.holidayDate
-                );
-
-                Holiday__c holidayRecord = new Holiday__c();
-
-                holidayRecord.Name = holiday.name;
-                holidayRecord.Holiday_Date__c = holidayDate;
-                holidayRecord.Country_Code__c =
-                    holiday.countryCode;
-
-                holidayRecord.External_ID__c =
-                    holiday.countryCode + '-' +
-                    String.valueOf(holidayDate);
-
-                holidayRecords.add(holidayRecord);
-            }
-
-            // 6. Upsert using External ID
-            if (!holidayRecords.isEmpty()) {
-
-                Database.UpsertResult[] results =
-                    Database.upsert(
-                        holidayRecords,
-                        Holiday__c.Fields.External_ID__c,
-                        false
-                    );
-
-                List<Error_Log__c> errorLogs =
-                    new List<Error_Log__c>();
-
-                for (Integer i = 0; i < results.size(); i++) {
-
-                    if (!results[i].isSuccess()) {
-
-                        for (Database.Error err :
-                            results[i].getErrors()) {
-
-                            errorLogs.add(
-                                buildErrorLog(
-                                    'Integration',
-                                    err.getMessage(),
-                                    holidayRecords[i].Id
-                                )
-                            );
-                        }
+                for (String holidayType : item.types) {
+                    if (
+                        holidayType != null &&
+                        holidayType.toLowerCase().contains('national')
+                    ) {
+                        isNational = true;
+                        break;
                     }
                 }
 
-                if (!errorLogs.isEmpty()) {
-                    insert errorLogs;
+                if (!isNational) {
+                    continue;
+                }
+
+                if (
+                    String.isBlank(item.name) ||
+                    String.isBlank(item.holidayDate)
+                ) {
+                    continue;
+                }
+
+                Date holidayDate = Date.valueOf(item.holidayDate);
+
+                String normalizedName = item.name
+                    .toLowerCase()
+                    .replaceAll('[^a-z0-9]', '');
+
+                String externalKey =
+                    'IN-' + item.holidayDate + '-' + normalizedName;
+
+                holidaysToUpsert.add(
+                    new Holiday__c(
+                        Name = item.name.length() > 80
+                            ? item.name.substring(0, 80)
+                            : item.name,
+                        Holiday_Date__c = holidayDate,
+                        Country_Code__c = 'IN',
+                        External_ID__c = externalKey
+                    )
+                );
+            }
+
+            if (holidaysToUpsert.isEmpty()) {
+                return;
+            }
+
+            Database.UpsertResult[] results = Database.upsert(
+                holidaysToUpsert,
+                Holiday__c.Fields.External_ID__c,
+                false
+            );
+
+            Integer failedRecords = 0;
+
+            for (Database.UpsertResult result : results) {
+
+                if (!result.isSuccess()) {
+                    failedRecords++;
+
+                    for (Database.Error error : result.getErrors()) {
+                        logError(
+                            'Holiday upsert failed: ' +
+                            error.getMessage(),
+                            'Integration'
+                        );
+                    }
                 }
             }
 
-        } catch (Exception e) {
+            if (failedRecords > 0) {
+                logError(
+                    'Holiday sync completed with ' +
+                    failedRecords + ' failed records.',
+                    'Integration'
+                );
+            }
 
-            // 7. Log unexpected integration errors
+        } catch (Exception ex) {
+
             logError(
-                'Integration',
-                e.getMessage(),
-                null
+                ex.getMessage() + '\n' + ex.getStackTraceString(),
+                'Apex'
             );
         }
-    }
-
-    private static Error_Log__c buildErrorLog(
-        String errorType,
-        String message,
-        Id relatedRecordId
-    ) {
-        Error_Log__c errorLog = new Error_Log__c();
-
-        errorLog.Error_Type__c = errorType;
-        errorLog.Error_Message__c = message;
-        errorLog.Source__c = 'HolidaySyncQueueable';
-        errorLog.Error_Date__c = System.now();
-        errorLog.Status__c = 'New';
-
-        if (relatedRecordId != null) {
-            errorLog.Related_Record_ID__c =
-                String.valueOf(relatedRecordId);
-        }
-
-        return errorLog;
     }
 
     private static void logError(
-        String errorType,
         String message,
-        Id relatedRecordId
+        String errorType
     ) {
         try {
-            insert buildErrorLog(
-                errorType,
-                message,
-                relatedRecordId
+            Error_Log__c errorRecord = new Error_Log__c(
+                Error_Message__c = message,
+                Error_Type__c = errorType,
+                Source__c = 'HolidaySyncQueueable',
+                Error_Date__c = System.now(),
+                Status__c = 'New'
             );
+
+            insert errorRecord;
+
         } catch (Exception loggingException) {
             System.debug(
                 LoggingLevel.ERROR,
-                'Unable to save integration error: ' +
-                loggingException.getMessage()
+                'Unable to save Holiday API error log.'
             );
         }
     }

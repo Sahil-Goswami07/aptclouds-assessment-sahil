@@ -11,264 +11,241 @@ public with sharing class LeaveAccrualBatch
     public LeaveAccrualBatch(Integer yearValue, Integer monthValue) {
         if (yearValue == null || monthValue == null ||
             monthValue < 1 || monthValue > 12) {
-            throw new AccrualException('Invalid accrual year or month.');
+            throw new AccrualException('Invalid year or month.');
         }
 
         accrualYear = yearValue;
         accrualMonth = monthValue;
     }
 
-    // STEP 1: Fetch active employees
+    // Get active employees
     public Database.QueryLocator start(Database.BatchableContext bc) {
         return Database.getQueryLocator([
-            SELECT Id, Name, Joining_Date__c
+            SELECT Id, Joining_Date__c
             FROM Employee__c
             WHERE Active__c = true
         ]);
     }
 
-    // STEP 2: Process employees
-    public void execute(
-        Database.BatchableContext bc,
-        List<SObject> scope
-    ) {
+    // Process employees
+    public void execute(Database.BatchableContext bc, List<SObject> scope) {
+
         Leave_Configuration__mdt config =
             Leave_Configuration__mdt.getInstance('Default_Configuration');
 
         if (config == null ||
             config.Monthly_Earned_Leave__c == null ||
+            config.Monthly_Casual_Leave__c == null ||
             config.Joining_Slab_1_10__c == null ||
             config.Joining_Slab_11_20__c == null ||
             config.Joining_Slab_21_End__c == null) {
-
-            throw new AccrualException(
-                'Leave Configuration or joining slabs are missing.'
-            );
+            throw new AccrualException('Leave configuration is missing.');
         }
 
-        Decimal monthlyDays = config.Monthly_Earned_Leave__c;
+        // Get EL and CL types
+        Map<String, Id> typeIds = new Map<String, Id>();
 
-        List<Leave_Type__c> earnedTypes = [
-            SELECT Id
+        for (Leave_Type__c lt : [
+            SELECT Id, Leave_Code__c
             FROM Leave_Type__c
-            WHERE Leave_Code__c = 'EL'
+            WHERE Leave_Code__c IN ('EL', 'CL')
             AND Active__c = true
-            LIMIT 1
-        ];
-
-        if (earnedTypes.isEmpty()) {
-            throw new AccrualException(
-                'Active Earned Leave type (EL) not found.'
-            );
+        ]) {
+            typeIds.put(lt.Leave_Code__c, lt.Id);
         }
 
-        Id earnedLeaveTypeId = earnedTypes[0].Id;
+        if (!typeIds.containsKey('EL') || !typeIds.containsKey('CL')) {
+            throw new AccrualException('Active EL or CL leave type not found.');
+        }
 
-        Map<Id, Employee__c> employees =
-            new Map<Id, Employee__c>();
+        Date monthStart = Date.newInstance(accrualYear, accrualMonth, 1);
+        Date monthEnd = monthStart.addMonths(1).addDays(-1);
 
-        Set<Id> employeeIds = new Set<Id>();
+        String monthKey = accrualYear + '-' +
+            (accrualMonth < 10 ? '0' : '') + accrualMonth;
+
+        Map<Id, Employee__c> employees = new Map<Id, Employee__c>();
 
         for (SObject record : scope) {
-            Employee__c employee = (Employee__c) record;
+            Employee__c emp = (Employee__c)record;
 
-            if (employee.Joining_Date__c == null ||
-                employee.Joining_Date__c > Date.today()) {
+            if (emp.Joining_Date__c != null &&
+                emp.Joining_Date__c <= Date.today()) {
+                employees.put(emp.Id, emp);
+            } else {
                 skippedCount++;
-                continue;
             }
-
-            employees.put(employee.Id, employee);
-            employeeIds.add(employee.Id);
         }
 
-        if (employeeIds.isEmpty()) {
-            return;
+        if (employees.isEmpty()) return;
+
+        Set<Id> employeeIds = employees.keySet();
+
+        // Create unique keys for EL and CL
+        Set<String> keys = new Set<String>();
+
+        for (Id empId : employeeIds) {
+            keys.add(empId + '-EL-' + monthKey);
+            keys.add(empId + '-CL-' + monthKey);
         }
 
-        Date accrualDate = Date.newInstance(
-            accrualYear, accrualMonth, 1
-        );
-
-        Date accrualMonthEnd = accrualDate.addMonths(1).addDays(-1);
-
-        String monthKey =
-            String.valueOf(accrualYear) + '-' +
-            (accrualMonth < 10 ? '0' : '') +
-            String.valueOf(accrualMonth);
-
-        // STEP 3: Build unique monthly keys
-        Set<String> accrualKeys = new Set<String>();
-
-        for (Id employeeId : employeeIds) {
-            accrualKeys.add(
-                String.valueOf(employeeId) + '-EL-' + monthKey
-            );
-        }
-
-        // STEP 4: Check existing accrual logs
         Set<String> existingKeys = new Set<String>();
 
-        for (Leave_Accrual_Log__c logRecord : [
+        for (Leave_Accrual_Log__c log : [
             SELECT Accrual_Key__c
             FROM Leave_Accrual_Log__c
-            WHERE Accrual_Key__c IN :accrualKeys
+            WHERE Accrual_Key__c IN :keys
         ]) {
-            existingKeys.add(logRecord.Accrual_Key__c);
+            existingKeys.add(log.Accrual_Key__c);
         }
 
-        // STEP 5: Find annual balances
-        Map<Id, Leave_Balance__c> balanceByEmployee =
-            new Map<Id, Leave_Balance__c>();
+        // Find existing yearly balances
+        Map<String, Leave_Balance__c> balances = new Map<String, Leave_Balance__c>();
+        Set<String> duplicateBalances = new Set<String>();
 
-        for (Leave_Balance__c balance : [
-            SELECT Id, Employee__c, Accrued_Days__c
+        for (Leave_Balance__c bal : [
+            SELECT Id, Employee__c, Leave_Type__c,
+                   Leave_Type__r.Leave_Code__c, Accrued_Days__c
             FROM Leave_Balance__c
             WHERE Employee__c IN :employeeIds
-            AND Leave_Type__c = :earnedLeaveTypeId
+            AND Leave_Type__c IN :typeIds.values()
             AND Year__c = :accrualYear
         ]) {
-            balanceByEmployee.put(balance.Employee__c, balance);
+            String key = bal.Employee__c + '-' + bal.Leave_Type__r.Leave_Code__c;
+
+            if (balances.containsKey(key)) {
+                duplicateBalances.add(key);
+            } else {
+                balances.put(key, bal);
+            }
         }
 
-        // STEP 6: Create missing balances
-        List<Leave_Balance__c> newBalances =
-            new List<Leave_Balance__c>();
+        // Create missing balances
+        List<Leave_Balance__c> newBalances = new List<Leave_Balance__c>();
 
-        for (Id employeeId : employeeIds) {
-            if (!balanceByEmployee.containsKey(employeeId)) {
-                newBalances.add(new Leave_Balance__c(
-                    Employee__c = employeeId,
-                    Leave_Type__c = earnedLeaveTypeId,
-                    Year__c = accrualYear,
-                    Accrued_Days__c = 0,
-                    Used_Days__c = 0,
-                    Pending_Days__c = 0
-                ));
+        for (Id empId : employeeIds) {
+            for (String code : new List<String>{'EL', 'CL'}) {
+                String key = empId + '-' + code;
+
+                if (!balances.containsKey(key) && !duplicateBalances.contains(key)) {
+                    newBalances.add(new Leave_Balance__c(
+                        Employee__c = empId,
+                        Leave_Type__c = typeIds.get(code),
+                        Year__c = accrualYear,
+                        Balance_Key__c = empId + '-' + typeIds.get(code) + '-' + accrualYear,
+                        Accrued_Days__c = 0,
+                        Used_Days__c = 0,
+                        Pending_Days__c = 0
+                    ));
+                }
             }
         }
 
         if (!newBalances.isEmpty()) {
             insert newBalances;
 
-            for (Leave_Balance__c balance : newBalances) {
-                balanceByEmployee.put(balance.Employee__c, balance);
+            for (Leave_Balance__c bal : newBalances) {
+                String code = bal.Leave_Type__c == typeIds.get('EL') ? 'EL' : 'CL';
+                balances.put(bal.Employee__c + '-' + code, bal);
             }
         }
 
-        // STEP 7: Calculate individual accrual amounts
-        List<Leave_Accrual_Log__c> logsToInsert =
-            new List<Leave_Accrual_Log__c>();
+        // Create monthly accrual logs
+        List<Leave_Accrual_Log__c> logs = new List<Leave_Accrual_Log__c>();
+        Map<Id, Decimal> amounts = new Map<Id, Decimal>();
 
-        Map<String, Leave_Balance__c> balanceByKey =
-            new Map<String, Leave_Balance__c>();
+        for (Id empId : employeeIds) {
+            Employee__c emp = employees.get(empId);
+            Date joiningDate = emp.Joining_Date__c;
 
-        Map<String, Decimal> amountByKey =
-            new Map<String, Decimal>();
+            if (joiningDate > monthEnd) continue;
 
-        for (Id employeeId : employeeIds) {
+            for (String code : new List<String>{'EL', 'CL'}) {
 
-            String key =
-                String.valueOf(employeeId) + '-EL-' + monthKey;
+                String logKey = empId + '-' + code + '-' + monthKey;
+                String balanceKey = empId + '-' + code;
 
-            if (existingKeys.contains(key)) {
-                skippedCount++;
-                continue;
-            }
-
-            Employee__c employee = employees.get(employeeId);
-            Date joiningDate = employee.Joining_Date__c;
-
-            // Do not accrue for a month before joining
-            if (joiningDate > accrualMonthEnd) {
-                skippedCount++;
-                continue;
-            }
-
-            Decimal accrualAmount = monthlyDays;
-
-            // Apply joining slab only during joining month
-            if (joiningDate.year() == accrualYear &&
-                joiningDate.month() == accrualMonth) {
-
-                Integer joiningDay = joiningDate.day();
-
-                if (joiningDay <= 10) {
-                    accrualAmount = config.Joining_Slab_1_10__c;
-                } else if (joiningDay <= 20) {
-                    accrualAmount = config.Joining_Slab_11_20__c;
-                } else {
-                    accrualAmount = config.Joining_Slab_21_End__c;
+                if (existingKeys.contains(logKey) ||
+                    duplicateBalances.contains(balanceKey)) {
+                    skippedCount++;
+                    continue;
                 }
+
+                Leave_Balance__c bal = balances.get(balanceKey);
+                if (bal == null) continue;
+
+                Decimal amount;
+
+                if (code == 'CL') {
+                    amount = config.Monthly_Casual_Leave__c;
+                } else {
+                    amount = config.Monthly_Earned_Leave__c;
+
+                    // EL joining-month slabs only
+                    if (joiningDate.year() == accrualYear &&
+                        joiningDate.month() == accrualMonth) {
+
+                        Integer day = joiningDate.day();
+
+                        if (day <= 10) {
+                            amount = config.Joining_Slab_1_10__c;
+                        } else if (day <= 20) {
+                            amount = config.Joining_Slab_11_20__c;
+                        } else {
+                            amount = config.Joining_Slab_21_End__c;
+                        }
+                    }
+                }
+
+                logs.add(new Leave_Accrual_Log__c(
+                    Employee__c = empId,
+                    Leave_Balance__c = bal.Id,
+                    Accrual_Month__c = monthStart,
+                    Accrued_Days__c = amount,
+                    Accrual_Type__c = 'Monthly',
+                    Accrual_Key__c = logKey
+                ));
+
+                amounts.put(bal.Id, amount);
+            }
+        }
+
+        if (logs.isEmpty()) return;
+
+        insert logs;
+
+        // Update balances
+        Map<Id, Leave_Balance__c> updates = new Map<Id, Leave_Balance__c>();
+
+        for (Leave_Accrual_Log__c log : logs) {
+            Leave_Balance__c bal = balances.get(
+                log.Employee__c + '-' +
+                (log.Accrual_Key__c.contains('-EL-') ? 'EL' : 'CL')
+            );
+
+            if (!updates.containsKey(bal.Id)) {
+                updates.put(bal.Id, new Leave_Balance__c(
+                    Id = bal.Id,
+                    Accrued_Days__c = bal.Accrued_Days__c == null
+                        ? 0 : bal.Accrued_Days__c
+                ));
             }
 
-            Leave_Balance__c balance =
-                balanceByEmployee.get(employeeId);
-
-            if (balance == null) {
-                skippedCount++;
-                continue;
-            }
-
-            logsToInsert.add(new Leave_Accrual_Log__c(
-                Employee__c = employeeId,
-                Leave_Balance__c = balance.Id,
-                Accrual_Month__c = accrualDate,
-                Accrued_Days__c = accrualAmount,
-                Accrual_Type__c = 'Monthly',
-                Accrual_Key__c = key
-            ));
-
-            balanceByKey.put(key, balance);
-            amountByKey.put(key, accrualAmount);
+            Leave_Balance__c updateBal = updates.get(bal.Id);
+            updateBal.Accrued_Days__c += log.Accrued_Days__c;
         }
 
-        if (logsToInsert.isEmpty()) {
-            return;
-        }
+        Database.update(updates.values(), true, AccessLevel.SYSTEM_MODE);
 
-        // STEP 8: Insert accrual logs
-        insert logsToInsert;
-
-        // STEP 9: Update balances using actual log amounts
-        Map<Id, Leave_Balance__c> balancesToUpdate =
-            new Map<Id, Leave_Balance__c>();
-
-        for (Leave_Accrual_Log__c logRecord : logsToInsert) {
-
-            Leave_Balance__c balance =
-                balanceByKey.get(logRecord.Accrual_Key__c);
-
-            Decimal currentAccrued =
-                balance.Accrued_Days__c == null
-                ? 0
-                : balance.Accrued_Days__c;
-
-            Decimal amount =
-                amountByKey.get(logRecord.Accrual_Key__c);
-
-            balance.Accrued_Days__c = currentAccrued + amount;
-
-            balancesToUpdate.put(balance.Id, balance);
-        }
-
-        Database.update(
-            balancesToUpdate.values(),
-            true,
-            AccessLevel.SYSTEM_MODE
-        );
-
-        processedCount += logsToInsert.size();
+        processedCount += logs.size();
     }
 
-    // STEP 10: Final summary
     public void finish(Database.BatchableContext bc) {
-
-        System.debug(LoggingLevel.INFO, 'MONTHLY LEAVE ACCRUAL COMPLETED');
-        System.debug(LoggingLevel.INFO, 'Year: ' + accrualYear);
-        System.debug(LoggingLevel.INFO, 'Month: ' + accrualMonth);
-        System.debug(LoggingLevel.INFO, 'Successfully processed: ' + processedCount);
-        System.debug(LoggingLevel.INFO, 'Skipped: ' + skippedCount);
+        System.debug('Leave accrual completed.');
+        System.debug('Year: ' + accrualYear);
+        System.debug('Month: ' + accrualMonth);
+        System.debug('Processed: ' + processedCount);
+        System.debug('Skipped: ' + skippedCount);
     }
 
     public class AccrualException extends Exception {}

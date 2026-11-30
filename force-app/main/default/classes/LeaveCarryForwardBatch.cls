@@ -8,11 +8,15 @@ public with sharing class LeaveCarryForwardBatch
 
     public LeaveCarryForwardBatch(Integer yearValue) {
         if (yearValue == null || yearValue < 2000) {
-            throw new CarryForwardException('Invalid source year.');
+            throw new CarryForwardException(
+                'Invalid source year.'
+            );
         }
+
         sourceYear = yearValue;
     }
 
+    // STEP 1: Fetch active employees
     public Database.QueryLocator start(Database.BatchableContext bc) {
         return Database.getQueryLocator([
             SELECT Id, Name
@@ -21,20 +25,26 @@ public with sharing class LeaveCarryForwardBatch
         ]);
     }
 
+    // STEP 2: Process employees
     public void execute(
         Database.BatchableContext bc,
         List<SObject> scope
     ) {
         Leave_Configuration__mdt config =
-            Leave_Configuration__mdt.getInstance('Default_Configuration');
+            Leave_Configuration__mdt.getInstance(
+                'Default_Configuration'
+            );
 
-        if (config == null || config.Carry_Forward_Cap__c == null) {
+        if (config == null ||
+            config.Carry_Forward_Cap__c == null) {
+
             throw new CarryForwardException(
                 'Carry-forward configuration is missing.'
             );
         }
 
-        Decimal carryForwardCap = config.Carry_Forward_Cap__c;
+        Decimal carryForwardCap =
+            config.Carry_Forward_Cap__c;
 
         if (carryForwardCap < 0) {
             throw new CarryForwardException(
@@ -42,6 +52,7 @@ public with sharing class LeaveCarryForwardBatch
             );
         }
 
+        // STEP 3: Find Earned Leave type
         List<Leave_Type__c> earnedTypes = [
             SELECT Id
             FROM Leave_Type__c
@@ -65,7 +76,11 @@ public with sharing class LeaveCarryForwardBatch
             employeeIds.add(record.Id);
         }
 
-        
+        if (employeeIds.isEmpty()) {
+            return;
+        }
+
+        // STEP 4: Fetch source year balances
         Map<Id, Leave_Balance__c> sourceBalances =
             new Map<Id, Leave_Balance__c>();
 
@@ -77,10 +92,17 @@ public with sharing class LeaveCarryForwardBatch
             AND Leave_Type__c = :earnedTypeId
             AND Year__c = :sourceYear
         ]) {
+            if (sourceBalances.containsKey(balance.Employee__c)) {
+                throw new CarryForwardException(
+                    'Duplicate source year balances found for employee: ' +
+                    balance.Employee__c
+                );
+            }
+
             sourceBalances.put(balance.Employee__c, balance);
         }
 
-
+        // STEP 5: Build unique carry-forward keys
         Set<String> carryKeys = new Set<String>();
 
         for (Id employeeId : employeeIds) {
@@ -90,7 +112,7 @@ public with sharing class LeaveCarryForwardBatch
             );
         }
 
-   
+        // STEP 6: Check existing carry-forward logs
         Set<String> existingKeys = new Set<String>();
 
         for (Leave_Accrual_Log__c logRecord : [
@@ -101,7 +123,7 @@ public with sharing class LeaveCarryForwardBatch
             existingKeys.add(logRecord.Accrual_Key__c);
         }
 
-      
+        // STEP 7: Fetch existing target year balances
         Map<Id, Leave_Balance__c> targetBalances =
             new Map<Id, Leave_Balance__c>();
 
@@ -112,21 +134,30 @@ public with sharing class LeaveCarryForwardBatch
             AND Leave_Type__c = :earnedTypeId
             AND Year__c = :targetYear
         ]) {
+            if (targetBalances.containsKey(balance.Employee__c)) {
+                throw new CarryForwardException(
+                    'Duplicate target year balances found for employee: ' +
+                    balance.Employee__c
+                );
+            }
+
             targetBalances.put(balance.Employee__c, balance);
         }
+
+        // STEP 8: Calculate carry-forward amounts
+        Map<Id, Decimal> amountByEmployee =
+            new Map<Id, Decimal>();
 
         List<Leave_Balance__c> newBalances =
             new List<Leave_Balance__c>();
 
-        
-        Map<Id, Decimal> amountByEmployee =
-            new Map<Id, Decimal>();
-
         for (Id employeeId : employeeIds) {
+
             String key =
                 String.valueOf(employeeId) +
                 '-EL-CF-' + String.valueOf(targetYear);
 
+            // Prevent duplicate carry forward
             if (existingKeys.contains(key)) {
                 skippedCount++;
                 continue;
@@ -163,8 +194,10 @@ public with sharing class LeaveCarryForwardBatch
 
             amountByEmployee.put(employeeId, carryAmount);
 
+            // Create target balance if missing
             if (!targetBalances.containsKey(employeeId)) {
-                Leave_Balance__c newBalance =
+
+                newBalances.add(
                     new Leave_Balance__c(
                         Employee__c = employeeId,
                         Leave_Type__c = earnedTypeId,
@@ -172,45 +205,78 @@ public with sharing class LeaveCarryForwardBatch
                         Accrued_Days__c = 0,
                         Used_Days__c = 0,
                         Pending_Days__c = 0
-                    );
-
-                newBalances.add(newBalance);
-                targetBalances.put(employeeId, newBalance);
+                    )
+                );
             }
         }
 
-        // Insert missing next-year balances
+        // STEP 9: Insert missing target balances
         if (!newBalances.isEmpty()) {
             insert newBalances;
         }
 
-        // Prepare logs and balance updates
+        // IMPORTANT FIX:
+        // Re-query target balances after insertion.
+        // This ensures every target balance has a valid database Id.
+        targetBalances.clear();
+
+        for (Leave_Balance__c balance : [
+            SELECT Id, Employee__c, Accrued_Days__c
+            FROM Leave_Balance__c
+            WHERE Employee__c IN :employeeIds
+            AND Leave_Type__c = :earnedTypeId
+            AND Year__c = :targetYear
+            FOR UPDATE
+        ]) {
+            if (targetBalances.containsKey(balance.Employee__c)) {
+                throw new CarryForwardException(
+                    'Duplicate target balances found after insertion.'
+                );
+            }
+
+            targetBalances.put(balance.Employee__c, balance);
+        }
+
+        // STEP 10: Prepare logs and balance updates
         List<Leave_Accrual_Log__c> logsToInsert =
             new List<Leave_Accrual_Log__c>();
 
         Map<Id, Leave_Balance__c> balancesToUpdate =
             new Map<Id, Leave_Balance__c>();
 
-        Date carryForwardDate = Date.newInstance(targetYear, 1, 1);
+        Date carryForwardDate =
+            Date.newInstance(targetYear, 1, 1);
 
         for (Id employeeId : amountByEmployee.keySet()) {
-            Decimal carryAmount = amountByEmployee.get(employeeId);
+
+            Decimal carryAmount =
+                amountByEmployee.get(employeeId);
 
             Leave_Balance__c target =
                 targetBalances.get(employeeId);
+
+            // Never create a log without a target balance
+            if (target == null || target.Id == null) {
+                throw new CarryForwardException(
+                    'Target leave balance could not be found for employee: ' +
+                    employeeId
+                );
+            }
 
             String key =
                 String.valueOf(employeeId) +
                 '-EL-CF-' + String.valueOf(targetYear);
 
-            logsToInsert.add(new Leave_Accrual_Log__c(
-                Employee__c = employeeId,
-                Leave_Balance__c = target.Id,
-                Accrual_Month__c = carryForwardDate,
-                Accrued_Days__c = carryAmount,
-                Accrual_Type__c = 'Carry Forward',
-                Accrual_Key__c = key
-            ));
+            logsToInsert.add(
+                new Leave_Accrual_Log__c(
+                    Employee__c = employeeId,
+                    Leave_Balance__c = target.Id,
+                    Accrual_Month__c = carryForwardDate,
+                    Accrued_Days__c = carryAmount,
+                    Accrual_Type__c = 'Carry Forward',
+                    Accrual_Key__c = key
+                )
+            );
 
             Decimal currentAccrued =
                 target.Accrued_Days__c == null
@@ -222,7 +288,9 @@ public with sharing class LeaveCarryForwardBatch
             balancesToUpdate.put(target.Id, target);
         }
 
+        // STEP 11: Insert logs and update balances
         if (!logsToInsert.isEmpty()) {
+
             insert logsToInsert;
 
             Database.update(
@@ -235,18 +303,33 @@ public with sharing class LeaveCarryForwardBatch
         }
     }
 
+    // STEP 12: Final summary
     public void finish(Database.BatchableContext bc) {
-        System.debug(LoggingLevel.INFO,
-            'CARRY FORWARD COMPLETED. Source year: ' + sourceYear);
 
-        System.debug(LoggingLevel.INFO,
-            'Target year: ' + (sourceYear + 1));
+        System.debug(
+            LoggingLevel.INFO,
+            'CARRY FORWARD COMPLETED'
+        );
 
-        System.debug(LoggingLevel.INFO,
-            'Successfully processed: ' + processedCount);
+        System.debug(
+            LoggingLevel.INFO,
+            'Source Year: ' + sourceYear
+        );
 
-        System.debug(LoggingLevel.INFO,
-            'Skipped: ' + skippedCount);
+        System.debug(
+            LoggingLevel.INFO,
+            'Target Year: ' + (sourceYear + 1)
+        );
+
+        System.debug(
+            LoggingLevel.INFO,
+            'Successfully Processed: ' + processedCount
+        );
+
+        System.debug(
+            LoggingLevel.INFO,
+            'Skipped: ' + skippedCount
+        );
     }
 
     public class CarryForwardException extends Exception {}

@@ -1,5 +1,5 @@
 
-public with sharing class LeaveBalanceService {
+public without sharing class LeaveBalanceService {
 
     public static void syncBalances(
         List<Leave_Request__c> newRecords,

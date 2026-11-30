@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<LightningMessageChannel xmlns="http://soap.sforce.com/2006/04/metadata">
+    <masterLabel>Leave Refresh Channel</masterLabel>
+    <isExposed>true</isExposed>
+    <description>Refresh notification for leave components</description>
+    <lightningMessageFields>
+        <fieldName>action</fieldName>
+        <description>Action to perform</description>
+    </lightningMessageFields>
+</LightningMessageChannel>

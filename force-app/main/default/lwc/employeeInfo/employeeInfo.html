@@ -1,0 +1,10 @@
+<template>
+    <template lwc:if={employee}>
+        <div class="employee-card">
+            <h2>{employee.Name}</h2>
+            <p>{employee.Department__c}</p>
+            <p>{employee.Designation__c}</p>
+            <p>{employee.Email__c}</p>
+        </div>
+    </template>
+</template>

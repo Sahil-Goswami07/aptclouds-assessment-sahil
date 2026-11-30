@@ -1,0 +1,47 @@
+<template>
+    <div class="dashboard-container">
+
+        <div class="header">
+    <div>
+        <h1>My Leave Dashboard</h1>
+        <p>Welcome back, {employeeName}!</p>
+    </div>
+
+    <lightning-button
+        label="Refresh"
+        icon-name="utility:refresh"
+        onclick={handleRefresh}>
+    </lightning-button>
+</div>
+
+        <template lwc:if={isLoading}>
+            <lightning-spinner
+                alternative-text="Loading dashboard">
+            </lightning-spinner>
+        </template>
+
+        <template lwc:elseif={error}>
+            <div class="error-message">
+                {error}
+            </div>
+        </template>
+
+        <template lwc:elseif={dashboard}>
+
+            <c-employee-info
+                employee={dashboard.employee}>
+            </c-employee-info>
+
+            <c-leave-balance
+                balances={dashboard.balances}>
+            </c-leave-balance>
+
+            <c-leave-requests
+                  requests={dashboard.requests}>
+            </c-leave-requests>
+
+            <c-team-availability></c-team-availability>
+
+        </template>
+    </div>
+</template>

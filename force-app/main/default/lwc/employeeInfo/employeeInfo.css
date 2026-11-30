@@ -1,0 +1,19 @@
+
+.employee-card {
+    background: white;
+    padding: 18px 22px;
+    border-radius: 12px;
+    margin-top: 15px;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.06);
+}
+
+.employee-card h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #16365c;
+}
+
+.employee-card p {
+    color: #63758b;
+    margin-top: 6px;
+}

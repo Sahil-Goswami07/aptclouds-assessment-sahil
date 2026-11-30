@@ -1,0 +1,23 @@
+
+<template>
+    <section class="content-section">
+        <h2>My Leave Balances</h2>
+
+        <div class="balance-grid">
+            <template for:each={leaveBalances} for:item="balance">
+                <div class="balance-card" key={balance.id}>
+                    <h3>{balance.name}</h3>
+
+                    <p>Accrued <strong>{balance.accrued}</strong></p>
+                    <p>Used <strong>{balance.used}</strong></p>
+                    <p>Pending <strong>{balance.pending}</strong></p>
+
+                    <div class="available-row">
+                        <span>Available Days</span>
+                        <strong>{balance.available}</strong>
+                    </div>
+                </div>
+            </template>
+        </div>
+    </section>
+</template>

@@ -1,0 +1,59 @@
+
+.content-section {
+    margin-top: 28px;
+    background: white;
+    padding: 22px;
+    border-radius: 14px;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.07);
+}
+
+.content-section h2 {
+    font-size: 22px;
+    font-weight: 700;
+    color: #16365c;
+    margin-bottom: 20px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th {
+    background: #f3f6fa;
+    color: #16365c;
+    font-weight: 700;
+    text-align: left;
+}
+
+th, td {
+    padding: 14px 12px;
+    border-bottom: 1px solid #e5eaf0;
+}
+
+.status {
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.status-pending {
+    background: #fff2cc;
+    color: #946200;
+}
+
+.status-approved {
+    background: #dff5e5;
+    color: #087333;
+}
+
+.status-rejected {
+    background: #ffe3e3;
+    color: #bd2525;
+}
+
+.status-other {
+    background: #edf0f4;
+    color: #526780;
+}

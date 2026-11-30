@@ -1,0 +1,49 @@
+
+<template>
+    <section class="content-section">
+        <h2>My Recent Leave Requests</h2>
+
+        <template lwc:if={hasRequests}>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Leave Type</th>
+                        <th>Start Date</th>
+                        <th>End Date</th>
+                        <th>Days</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    <template for:each={requestList} for:item="request">
+                        <tr key={request.Id}>
+                            <td>{request.Leave_Type__r.Name}</td>
+                            <td>{request.Start_Date__c}</td>
+                            <td>{request.End_Date__c}</td>
+                            <td>{request.Working_Days__c}</td>
+                            <td>
+                                <span class={request.statusClass}>
+                                    {request.Status__c}
+                                </span>
+                            </td>
+                            <td>
+                                <lightning-button
+                                    label="View"
+                                    data-id={request.Id}
+                                    onclick={handleSelect}>
+                                </lightning-button>
+                            </td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </template>
+
+        <template lwc:else>
+            <p>No leave requests found.</p>
+        </template>
+
+    </section>
+</template>

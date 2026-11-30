@@ -1,0 +1,208 @@
+
+/* Main Dashboard */
+.dashboard-container {
+    background: #ffffff;
+    padding: 24px;
+    min-height: 400px;
+    color: #181818;
+}
+
+/* Welcome Header */
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+}
+
+.header h1 {
+    font-size: 25px;
+    font-weight: 700;
+    color: #16325c;
+}
+
+.header p {
+    color: #444;
+    margin-top: 7px;
+}
+
+.header .employee-info {
+    font-size: 13px;
+    color: #64748b;
+}
+
+/* Section Headings */
+.content-section {
+    margin-top: 28px;
+}
+
+.content-section h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #16325c;
+    margin-bottom: 18px;
+}
+
+.section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.section-header span {
+    color: #64748b;
+    font-size: 13px;
+}
+
+/* Leave Balance Cards */
+.balance-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.balance-card {
+    background: #ffffff;
+    border: 1px solid #dfe5ec;
+    border-radius: 8px;
+    padding: 20px;
+}
+
+.balance-card h3 {
+    font-size: 17px;
+    font-weight: 700;
+    color: #16325c;
+    margin-bottom: 18px;
+}
+
+.balance-details p {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    color: #64748b;
+    border-bottom: 1px solid #f0f0f0;
+}
+
+.balance-details strong {
+    color: #181818;
+}
+
+.available-row {
+    display: flex;
+    justify-content: space-between;
+    background: #f1f8f3;
+    padding: 12px;
+    margin-top: 15px;
+    border-radius: 5px;
+    color: #216e39;
+    font-weight: 600;
+}
+
+/* Recent Requests Table */
+.table-container {
+    overflow-x: auto;
+    border: 1px solid #dfe5ec;
+    border-radius: 8px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: #ffffff;
+}
+
+thead {
+    background: #f4f6f9;
+}
+
+th {
+    color: #16325c;
+    font-weight: 700;
+    text-align: left;
+    padding: 14px;
+    font-size: 13px;
+}
+
+td {
+    padding: 14px;
+    border-top: 1px solid #e5eaf0;
+    color: #444;
+    font-size: 13px;
+}
+
+tbody tr:hover {
+    background: #f9fbfd;
+}
+
+/* Request Status */
+.status {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.status-pending {
+    background: #fff3d6;
+    color: #8a5a00;
+}
+
+.status-approved {
+    background: #e5f5e9;
+    color: #216e39;
+}
+
+.status-rejected {
+    background: #fde7e7;
+    color: #ba0517;
+}
+
+.status-other {
+    background: #edf0f3;
+    color: #444;
+}
+
+/* Empty and Error Messages */
+.empty-message {
+    background: #f8fafc;
+    padding: 20px;
+    border: 1px solid #e5eaf0;
+    border-radius: 6px;
+    color: #64748b;
+    text-align: center;
+}
+
+.error-message {
+    background: #fde7e7;
+    color: #ba0517;
+    padding: 15px;
+    border-radius: 6px;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+    .balance-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .dashboard-container {
+        padding: 12px;
+    }
+
+    .balance-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .header h1 {
+        font-size: 21px;
+    }
+
+    .section-header {
+        align-items: flex-start;
+        gap: 8px;
+    }
+}

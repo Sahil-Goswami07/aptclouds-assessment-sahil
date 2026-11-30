@@ -185,12 +185,6 @@ The current automated test run reports 51 passing tests with no failures. Final 
 - Additional tests and coverage improvements are required.
 - Final verification of the complete Lightning user interface and deployment is pending.
 
-## Repository and Evidence
-
-- GitHub Repository: [Add your private repository URL]
-- Test Evidence: `/evidence/test-run.txt`
-- Seed Data Script: `/scripts`
-
 ## Declaration
 
 Complete this section personally using your own accurate words, as required by the assessment. Describe your actual contribution, tools used, and any collaboration or assistance received. Do not make a declaration that does not accurately represent your work.

@@ -1,7 +1,78 @@
 
 <template>
     <div class="availability-card">
+
         <h2>Team Availability</h2>
-        <p>{message}</p>
+
+        <template lwc:if={isLoading}>
+            <lightning-spinner
+                alternative-text="Loading team">
+            </lightning-spinner>
+        </template>
+
+        <template lwc:elseif={error}>
+            <p class="error">{error}</p>
+        </template>
+
+        <template lwc:elseif={team}>
+
+            <p class="department">{team.department} Department</p>
+
+            <div class="stats">
+                <div>
+                    <h3>{team.totalEmployees}</h3>
+                    <p>Total Team</p>
+                </div>
+
+                <div>
+                    <h3>{team.available}</h3>
+                    <p>Available</p>
+                </div>
+
+                <div>
+                    <h3>{team.onLeave}</h3>
+                    <p>On Leave</p>
+                </div>
+            </div>
+
+            <h3 class="employee-heading">Employee Details</h3>
+
+            <template lwc:if={employeeRows.length}>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Employee</th>
+                                <th>Status</th>
+                                <th>Leave Type</th>
+                                <th>Start Date</th>
+                                <th>End Date</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            <template for:each={employeeRows} for:item="emp">
+                                <tr key={emp.employeeId}>
+                                    <td>{emp.employeeName}</td>
+                                    <td>
+                                        <span class={emp.statusClass}>
+                                            {emp.leaveStatus}
+                                        </span>
+                                    </td>
+                                    <td>{emp.leaveType}</td>
+                                    <td>{emp.startDate}</td>
+                                    <td>{emp.endDate}</td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </template>
+
+            <template lwc:else>
+                <p class="empty">No active team members found.</p>
+            </template>
+
+        </template>
     </div>
 </template>

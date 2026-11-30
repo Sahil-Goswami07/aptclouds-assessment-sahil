@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Validate_Half_Day_Request</fullName>
+    <active>true</active>
+    <errorConditionFormula>AND(
+    Is_Half_Day__c,
+    Start_Date__c &lt;&gt; End_Date__c
+)</errorConditionFormula>
+    <errorDisplayField>Is_Half_Day__c</errorDisplayField>
+    <errorMessage>For a half-day leave, Start Date and End Date must be the same.</errorMessage>
+</ValidationRule>

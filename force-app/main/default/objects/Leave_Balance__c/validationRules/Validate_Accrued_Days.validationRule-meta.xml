@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Validate_Accrued_Days</fullName>
+    <active>true</active>
+    <errorConditionFormula>Accrued_Days__c &lt; 0</errorConditionFormula>
+    <errorDisplayField>Accrued_Days__c</errorDisplayField>
+    <errorMessage>Accrued Days cannot be negative</errorMessage>
+</ValidationRule>

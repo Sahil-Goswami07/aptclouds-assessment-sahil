@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Total_Accrued_Leave__c</fullName>
+    <label>Total Accrued Leave</label>
+    <summarizedField>Leave_Balance__c.Available_Days__c</summarizedField>
+    <summaryForeignKey>Leave_Balance__c.Employee__c</summaryForeignKey>
+    <summaryOperation>sum</summaryOperation>
+    <trackTrending>false</trackTrending>
+    <type>Summary</type>
+</CustomField>
